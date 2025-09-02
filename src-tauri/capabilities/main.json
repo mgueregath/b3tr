@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Capacidades para la ventana principal",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+
+    "dialog:default",
+    "store:default",
+
+    "fs:read-all",
+    "fs:write-all"
+  ]
+}

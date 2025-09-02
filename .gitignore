@@ -1,0 +1,56 @@
+# === Node / Frontend ===
+node_modules/
+.pnpm-debug.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+
+# Vite / React build
+dist/
+dist-ssr/
+*.local
+
+# IDEs / Editors
+.vscode/
+.idea/
+*.sw?
+*.swo
+*.swn
+
+# Logs
+logs/
+*.log
+*.log.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# === Rust / Tauri ===
+/src-tauri/target/
+/src-tauri/Cargo.lock
+/src-tauri/.cargo/
+**/*.rs.bk
+
+# Tauri build outputs
+/src-tauri/tauri.conf.json.json
+/src-tauri/tauri-build/
+/src-tauri/gen/
+
+# Tauri generated app bundles
+/src-tauri/target/release/
+/src-tauri/target/debug/
+/src-tauri/target/*/
+
+# === Env / Secrets ===
+.env
+.env.*
+!.env.example
+
+# === Misc ===
+*.bak
+*.tmp
+*.old

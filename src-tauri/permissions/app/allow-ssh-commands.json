@@ -1,0 +1,24 @@
+{
+    "$schema": "../gen/schemas/permission-schema.json",
+    "identifier": "allow-ssh-commands",
+    "description": "Permite invocar los comandos SSH/SFTP expuestos por la app.",
+    "commands": {
+      "allow": [
+        "connect",
+        "disconnect",
+        "list_dir",
+        "upload_file",
+        "upload_path",
+        "download_file",
+        "mkdir",
+        "rename",
+        "remove",
+        "set_working_dir",
+        "start_terminal",
+        "write_terminal",
+        "resize_terminal",
+        "close_terminal"
+      ]
+    }
+  }
+  
