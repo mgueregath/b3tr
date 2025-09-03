@@ -2,7 +2,7 @@ use std::{net::TcpStream, path::Path, sync::Arc, io::{Read, Write}};
 use anyhow::{Result, anyhow};
 use dashmap::DashMap;
 use serde::{Serialize, Deserialize};
-use ssh2::{Session, Sftp, Channel};
+use ssh2::{Session, Sftp};
 use std::time::Duration;
 use uuid::Uuid;
 use once_cell::sync::Lazy;
@@ -13,7 +13,7 @@ use crossbeam_channel::{unbounded, Sender, Receiver, select};
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Auth {
   Password { password: String },
-  Key { privateKeyPath: String, passphrase: Option<String> }
+  Key { private_key_path: String, passphrase: Option<String> }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -24,7 +24,7 @@ pub struct ServerProfile {
   pub port: u16,
   pub user: String,
   pub auth: Auth,
-  pub defaultPath: Option<String>
+  pub default_path: Option<String>
 }
 
 struct SshConn {
@@ -63,7 +63,7 @@ static STATE: Lazy<AppState> = Lazy::new(|| AppState::default());
 pub struct SftpEntry {
   name: String,
   path: String,
-  isDir: bool,
+  is_dir: bool,
   size: Option<u64>,
   modified: Option<i64>,
   permissions: Option<u32>
@@ -77,9 +77,9 @@ fn connect_inner(cfg: ServerProfile) -> Result<(String, Arc<std::sync::Mutex<Ssh
   sess.handshake()?;
   match cfg.auth {
     Auth::Password { password } => { sess.userauth_password(&cfg.user, &password)?; },
-    Auth::Key { privateKeyPath, passphrase } => {
+    Auth::Key { private_key_path, passphrase } => {
       let pass = passphrase.as_deref();
-      sess.userauth_pubkey_file(&cfg.user, None, Path::new(&privateKeyPath), pass)?;
+      sess.userauth_pubkey_file(&cfg.user, None, Path::new(&private_key_path), pass)?;
     }
   }
   if !sess.authenticated() { return Err(anyhow!("Autenticación fallida")); }
@@ -127,7 +127,7 @@ pub async fn list_dir(session_id: String, path: Option<String>) -> Result<Vec<Sf
       let path = pathbuf.to_string_lossy().to_string();
       let is_dir = stat.is_dir();
       out.push(SftpEntry{
-        name, path, isDir: is_dir,
+        name, path, is_dir: is_dir,
         size: stat.size,
         modified: stat.mtime.map(|t| t as i64),
         permissions: stat.perm
@@ -147,16 +147,16 @@ fn emit_done(app: &tauri::AppHandle, id: &str) {
 }
 
 #[tauri::command]
-pub async fn upload_file(app: tauri::AppHandle, session_id: String, localPath: String, remotePath: String) -> Result<(), String> {
+pub async fn upload_file(app: tauri::AppHandle, session_id: String, local_path: String, remote_path: String) -> Result<(), String> {
   let arc = STATE.sessions.get(&session_id).ok_or("Sesión no encontrada")?.clone();
   tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-    let mut lock = arc.lock().unwrap();
-    let meta = std::fs::metadata(&localPath)?;
+    let lock = arc.lock().unwrap();
+    let meta = std::fs::metadata(&local_path)?;
     if meta.is_dir() { return Err(anyhow!("Usa upload_path para carpetas")); }
-    let filename = Path::new(&localPath).file_name().ok_or(anyhow!("Nombre inválido"))?.to_string_lossy().to_string();
-    let dest = if remotePath.ends_with('/') { format!("{}{}", remotePath, filename) } else { format!("{}/{}", remotePath, filename) };
+    let filename = Path::new(&local_path).file_name().ok_or(anyhow!("Nombre inválido"))?.to_string_lossy().to_string();
+    let dest = if remote_path.ends_with('/') { format!("{}{}", remote_path, filename) } else { format!("{}/{}", remote_path, filename) };
     let mut remote = lock.sftp.create(Path::new(&dest))?;
-    let mut f = std::fs::File::open(&localPath)?;
+    let mut f = std::fs::File::open(&local_path)?;
     let total = meta.len();
     let mut buf = [0u8; 64*1024];
     let mut sent = 0u64;
@@ -166,7 +166,7 @@ pub async fn upload_file(app: tauri::AppHandle, session_id: String, localPath: S
       if n == 0 { break; }
       std::io::Write::write_all(&mut remote, &buf[..n])?;
       sent += n as u64;
-      emit_progress(&app, &id, "upload", &localPath, sent, Some(total));
+      emit_progress(&app, &id, "upload", &local_path, sent, Some(total));
     }
     emit_done(&app, &id);
     Ok(())
@@ -205,25 +205,25 @@ fn upload_path_recursive(lock: &mut std::sync::MutexGuard<SshConn>, app: &tauri:
 }
 
 #[tauri::command]
-pub async fn upload_path(app: tauri::AppHandle, session_id: String, localPath: String, remoteDir: String) -> Result<(), String> {
+pub async fn upload_path(app: tauri::AppHandle, session_id: String, local_path: String, remote_dir: String) -> Result<(), String> {
   let arc = STATE.sessions.get(&session_id).ok_or("Sesión no encontrada")?.clone();
   tauri::async_runtime::spawn_blocking(move || -> Result<()> {
     let mut lock = arc.lock().unwrap();
-    upload_path_recursive(&mut lock, &app, Path::new(&localPath), &remoteDir)?;
+    upload_path_recursive(&mut lock, &app, Path::new(&local_path), &remote_dir)?;
     Ok(())
   }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn download_file(app: tauri::AppHandle, session_id: String, remotePath: String, localDir: String) -> Result<(), String> {
+pub async fn download_file(app: tauri::AppHandle, session_id: String, remote_path: String, local_dir: String) -> Result<(), String> {
   let arc = STATE.sessions.get(&session_id).ok_or("Sesión no encontrada")?.clone();
   tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-    let mut lock = arc.lock().unwrap();
-    let fname = Path::new(&remotePath).file_name().ok_or(anyhow!("Nombre inválido"))?.to_string_lossy().to_string();
-    let dest_path = Path::new(&localDir).join(fname);
-    let mut remote = lock.sftp.open(Path::new(&remotePath))?;
+    let lock = arc.lock().unwrap();
+    let fname = Path::new(&remote_path).file_name().ok_or(anyhow!("Nombre inválido"))?.to_string_lossy().to_string();
+    let dest_path = Path::new(&local_dir).join(fname);
+    let mut remote = lock.sftp.open(Path::new(&remote_path))?;
     let id = Uuid::new_v4().to_string();
-    let total = lock.sftp.stat(Path::new(&remotePath)).ok().and_then(|s| s.size);
+    let total = lock.sftp.stat(Path::new(&remote_path)).ok().and_then(|s| s.size);
     let mut buf = [0u8; 64*1024];
     let mut out = std::fs::File::create(&dest_path)?;
     let mut recvd = 0u64;
@@ -232,7 +232,7 @@ pub async fn download_file(app: tauri::AppHandle, session_id: String, remotePath
       if n == 0 { break; }
       out.write_all(&buf[..n])?;
       recvd += n as u64;
-      emit_progress(&app, &id, "download", &remotePath, recvd, total);
+      emit_progress(&app, &id, "download", &remote_path, recvd, total);
     }
     emit_done(&app, &id);
     Ok(())
@@ -240,11 +240,11 @@ pub async fn download_file(app: tauri::AppHandle, session_id: String, remotePath
 }
 
 #[tauri::command]
-pub async fn mkdir(session_id: String, remotePath: String) -> Result<(), String> {
+pub async fn mkdir(session_id: String, remote_path: String) -> Result<(), String> {
   let arc = STATE.sessions.get(&session_id).ok_or("Sesión no encontrada")?.clone();
   tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-    let mut lock = arc.lock().unwrap();
-    lock.sftp.mkdir(Path::new(&remotePath), 0o755)?;
+    let lock = arc.lock().unwrap();
+    lock.sftp.mkdir(Path::new(&remote_path), 0o755)?;
     Ok(())
   }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
@@ -253,19 +253,19 @@ pub async fn mkdir(session_id: String, remotePath: String) -> Result<(), String>
 pub async fn rename(session_id: String, from: String, to: String) -> Result<(), String> {
   let arc = STATE.sessions.get(&session_id).ok_or("Sesión no encontrada")?.clone();
   tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-    let mut lock = arc.lock().unwrap();
+    let lock = arc.lock().unwrap();
     lock.sftp.rename(Path::new(&from), Path::new(&to), None)?;
     Ok(())
   }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn remove(session_id: String, remotePath: String, is_dir: Option<bool>) -> Result<(), String> {
+pub async fn remove(session_id: String, remote_path: String, is_dir: Option<bool>) -> Result<(), String> {
   let arc = STATE.sessions.get(&session_id).ok_or("Sesión no encontrada")?.clone();
   tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-    let mut lock = arc.lock().unwrap();
-    if is_dir.unwrap_or(false) { lock.sftp.rmdir(Path::new(&remotePath))?; }
-    else { lock.sftp.unlink(Path::new(&remotePath))?; }
+    let lock = arc.lock().unwrap();
+    if is_dir.unwrap_or(false) { lock.sftp.rmdir(Path::new(&remote_path))?; }
+    else { lock.sftp.unlink(Path::new(&remote_path))?; }
     Ok(())
   }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
@@ -277,7 +277,7 @@ pub async fn start_terminal(window: tauri::Window, session_id: String, cols: u32
   let arc = STATE.sessions.get(&session_id).ok_or("Sesión no encontrada")?.clone();
 
   tauri::async_runtime::spawn_blocking(move || -> Result<String> {
-    let mut lock = arc.lock().unwrap();
+    let lock = arc.lock().unwrap();
 
     // canal + pty + shell
     let mut channel = lock.session.channel_session()?;

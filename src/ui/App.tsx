@@ -7,12 +7,14 @@ import * as fs from '@tauri-apps/plugin-fs';
 import { ServerProfile, SftpEntry, Auth } from '../types';
 import Terminal from './Terminal';
 import './styles.css';
+import Modal from "./Modal";
+
 
 // 👇 v2: CARGA ASÍ el store (no "new Store(...)")
 const storePromise = Store.load('servers.json');
 
 type Tab = { id: string; label: string; sessionId: string; cwd: string };
-type TransferProgress = { id: string; kind: 'upload'|'download'; path: string; transferred: number; total?: number };
+type TransferProgress = { id: string; kind: 'upload' | 'download'; path: string; transferred: number; total?: number };
 
 export default function App() {
   const [profiles, setProfiles] = useState<ServerProfile[]>([]);
@@ -24,6 +26,13 @@ export default function App() {
   const [localDir, setLocalDir] = useState<string>('');
   const [local, setLocal] = useState<string[]>([]);
   const [progress, setProgress] = useState<Record<string, TransferProgress>>({});
+
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({ host: "", user: "root", port: "22", password: "", label: "" });
+  const [modalMode, setModalMode] = useState<"new" | "edit">("new");
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
 
   // Cargar perfiles del Store
   useEffect(() => {
@@ -56,29 +65,74 @@ export default function App() {
     return () => { unlisten1?.(); unlisten2?.(); };
   }, [activeTab]);
 
-  async function addProfile() {
-    const host = prompt('Host/IP');
+  function addProfile() {
+    setForm({ host: "", user: "root", port: "22", password: "", label: "" });
+    setModalMode("new");
+    setEditingProfileId(null);
+    setShowModal(true);
+  }
+
+  function editProfile(profile: ServerProfile) {
+    setForm({
+      host: profile.host,
+      user: profile.user,
+      port: String(profile.port),
+      password: profile.auth.kind === "password" ? profile.auth.password : "",
+      label: profile.label,
+    });
+    setModalMode("edit");
+    setEditingProfileId(profile.id);
+    setShowModal(true);
+  }
+
+  async function saveProfile() {
+    const { host, user, port, password, label } = form;
     if (!host) return;
-    const user = prompt('Usuario') || 'root';
-    const port = Number(prompt('Puerto', '22') || '22');
-    const password = prompt('Password (dejar vacío si usará llave)') || '';
-    const label = prompt('Etiqueta visible', `${user}@${host}`) || `${user}@${host}`;
 
     let auth: Auth;
-    if (password) auth = { kind: 'password', password };
-    else {
-      const key = await open({ filters: [{ name: 'Key', extensions: ['pem','ppk','key'] }] });
+    if (password) {
+      auth = { kind: "password", password };
+    } else {
+      const key = await open({ filters: [{ name: "Key", extensions: ["pem", "ppk", "key"] }] });
       if (!key) return;
-      const passphrase = prompt('Passphrase (opcional)') || undefined;
-      auth = { kind: 'key', privateKeyPath: Array.isArray(key) ? key[0] : key, passphrase };
+      auth = { kind: "key", privateKeyPath: Array.isArray(key) ? key[0] : key };
     }
 
-    const profile: ServerProfile = { id: crypto.randomUUID(), label, host, port, user, auth };
-    const updated = [...profiles, profile];
+    if (modalMode === "new") {
+      const profile: ServerProfile = {
+        id: crypto.randomUUID(),
+        label: label || `${user}@${host}`,
+        host,
+        port: Number(port),
+        user,
+        auth,
+      };
+      const updated = [...profiles, profile];
+      setProfiles(updated);
+      const store = await storePromise;
+      await store.set("profiles", updated);
+      await store.save();
+    } else if (modalMode === "edit" && editingProfileId) {
+      const updated = profiles.map(p =>
+        p.id === editingProfileId ? { ...p, host, user, port: Number(port), auth, label } : p
+      );
+      setProfiles(updated);
+      const store = await storePromise;
+      await store.set("profiles", updated);
+      await store.save();
+    }
+
+    setShowModal(false);
+  }
+
+  async function deleteProfile() {
+    if (!editingProfileId) return;
+    const updated = profiles.filter(p => p.id !== editingProfileId);
     setProfiles(updated);
     const store = await storePromise;
-    await store.set('profiles', updated);
+    await store.set("profiles", updated);
     await store.save();
+    setShowModal(false); // cerramos modal de edición
   }
 
   async function connect(p: ServerProfile) {
@@ -90,6 +144,26 @@ export default function App() {
     // refresco inicial del remoto
     setTimeout(() => { refresh(); }, 0);
   }
+
+  async function closeTab(tabId: string) {
+    const tab = tabs.find(t => t.id === tabId);
+    if (!tab) return;
+
+    try {
+      await invoke("disconnect", { sessionId: tab.sessionId });
+    } catch (e) {
+      console.error("Error al cerrar sesión:", e);
+    }
+
+    const updated = tabs.filter(t => t.id !== tabId);
+    setTabs(updated);
+
+    if (activeTab === tabId) {
+      setActiveTab(updated.length ? updated[0].id : null);
+    }
+  }
+
+
 
   async function listRemote(path: string): Promise<SftpEntry[]> {
     if (!active) return [];
@@ -128,7 +202,7 @@ export default function App() {
 
   async function refreshLocal(dir: string) {
     const list = await fs.readDir(dir);
-    setLocal(list.map(e => e.path));
+    setLocal(list.map(e => e.name));
   }
 
   // drag&drop interno
@@ -169,9 +243,88 @@ export default function App() {
       <aside className="sidebar">
         <h3>Servidores</h3>
         <button onClick={addProfile}>+ Nuevo</button>
+
+        {/* Modal para nuevo perfil */}
+        <Modal isOpen={showModal} title={modalMode === "new" ? "Nuevo perfil" : "Editar perfil"} onClose={() => setShowModal(false)}>
+          <div className="form-grid">
+            <div className="form-row">
+              <input
+                type="text"
+                placeholder="Etiqueta visible"
+                value={form.label}
+                onChange={(e) => setForm({ ...form, label: e.target.value })}
+              />
+            </div>
+
+            <div className="form-row two-cols">
+              <input
+                type="text"
+                placeholder="Host/IP"
+                value={form.host}
+                onChange={(e) => setForm({ ...form, host: e.target.value })}
+              />
+              <input
+                type="number"
+                placeholder="Puerto"
+                value={form.port}
+                onChange={(e) => setForm({ ...form, port: e.target.value })}
+              />
+            </div>
+
+            <div className="form-row two-cols">
+              <input
+                type="text"
+                placeholder="Usuario"
+                value={form.user}
+                onChange={(e) => setForm({ ...form, user: e.target.value })}
+              />
+              <input
+                type="password"
+                placeholder="Password (vacío si usará llave)"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="modal-actions">
+            {modalMode === "edit" && (
+              <button onClick={() => setConfirmDelete(true)} className="danger">
+                Eliminar
+              </button>
+            )}
+            <button onClick={() => setShowModal(false)}>Cancelar</button>
+            <button onClick={saveProfile}>
+              {modalMode === "new" ? "Guardar" : "Actualizar"}
+            </button>
+          </div>
+        </Modal>
+        <Modal
+          isOpen={confirmDelete}
+          title="Confirmar eliminación"
+          onClose={() => setConfirmDelete(false)}
+        >
+          <p>¿Estás seguro de que deseas eliminar este perfil?</p>
+          <div className="modal-actions">
+            <button onClick={() => setConfirmDelete(false)}>Cancelar</button>
+            <button
+              className="danger"
+              onClick={() => {
+                deleteProfile();
+                setConfirmDelete(false);
+              }}
+            >
+              Eliminar
+            </button>
+          </div>
+        </Modal>
+
         <ul>
           {profiles.map(p => (
-            <li key={p.id}><button onClick={() => connect(p)}>{p.label}</button></li>
+            <li key={p.id}>
+              <button onClick={() => connect(p)}>{p.label}</button>
+              <button className="edit-btn" onClick={() => editProfile(p)}>✏️</button>
+            </li>
           ))}
         </ul>
       </aside>
@@ -179,11 +332,25 @@ export default function App() {
       <main className="main">
         <div className="tabs">
           {tabs.map(t => (
-            <button key={t.id} className={t.id === activeTab ? 'active' : ''} onClick={() => setActiveTab(t.id)}>
-              {t.label}
-            </button>
+            <div
+              key={t.id}
+              className={`tab ${t.id === activeTab ? "active" : ""}`}
+              onClick={() => setActiveTab(t.id)}
+            >
+              <span className="tab-label">{t.label}</span>
+              <button
+                className="tab-close"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeTab(t.id);
+                }}
+              >
+                ×
+              </button>
+            </div>
           ))}
         </div>
+
 
         {active ? (
           <>
@@ -229,7 +396,7 @@ export default function App() {
                 </div>
               ))}
             </div>
-            <input placeholder="test teclado" onChange={() => {}} style={{ marginTop: 8 }} />
+            <input placeholder="test teclado" onChange={() => { }} style={{ marginTop: 8 }} />
             <Terminal sessionId={active.sessionId} />
           </>
         ) : (

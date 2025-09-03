@@ -2,8 +2,6 @@
 
 mod ssh;
 
-use tauri::Manager;
-use tauri::Emitter;
 use tauri_plugin_store::StoreExt;
 // (opcional) si no usas FsExt, puedes borrar esta línea para evitar warning
 // use tauri_plugin_fs::FsExt;

@@ -15,6 +15,12 @@
       { "title": "SSH Manager", "label": "main", "width": 1200, "height": 800, "resizable": true }
     ]
   },
-  "bundle": {},
+  "bundle": {
+    "icon": [
+    "icons/icon.png", 
+    "icons/icon.icns", 
+    "icons/icon.ico"
+  ]
+  },
   "plugins": {}
 }
