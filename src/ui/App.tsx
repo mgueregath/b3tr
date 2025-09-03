@@ -32,6 +32,8 @@ export default function App() {
   const [modalMode, setModalMode] = useState<"new" | "edit">("new");
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<"ok" | "fail" | null>(null);
 
 
   // Cargar perfiles del Store
@@ -144,6 +146,41 @@ export default function App() {
     // refresco inicial del remoto
     setTimeout(() => { refresh(); }, 0);
   }
+  async function testConnection() {
+    const { host, user, port, password, label } = form;
+    if (!host) {
+      setTestResult("fail");
+      return;
+    }
+
+    let auth: Auth;
+    if (password) auth = { kind: "password", password };
+    else auth = { kind: "key", privateKeyPath: "" };
+
+    const profile: ServerProfile = {
+      id: "test",
+      label: label || `${user}@${host}`,
+      host,
+      port: Number(port),
+      user,
+      auth,
+    };
+
+    setTesting(true);
+    setTestResult(null);
+
+    try {
+      const sessionId = await invoke<string>("connect", { cfg: profile });
+      await invoke("disconnect", { sessionId });
+
+      alert("✅ Conexión exitosa");
+    } catch (e) {
+      console.error("Error al probar conexión:", e);
+      alert("❌ No se pudo conectar");
+    } finally {
+      setTesting(false);
+    }
+  }
 
   async function closeTab(tabId: string) {
     const tab = tabs.find(t => t.id === tabId);
@@ -242,7 +279,15 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <h3>Servidores</h3>
-        <button onClick={addProfile}>+ Nuevo</button>
+        <div className="profile-card">
+          <div className="profile-info">
+            <div className="profile-title">Nueva conexión</div>
+          </div>
+          <div className="profile-actions">
+            <button onClick={addProfile} className='icon-btn'><i className="fa fa-plus"></i></button>
+          </div>
+        </div>
+        <hr />
 
         {/* Modal para nuevo perfil */}
         <Modal isOpen={showModal} title={modalMode === "new" ? "Nuevo perfil" : "Editar perfil"} onClose={() => setShowModal(false)}>
@@ -293,6 +338,15 @@ export default function App() {
                 Eliminar
               </button>
             )}
+            <div style={{ marginRight: "auto", display: "flex", alignItems: "center", gap: "8px" }}>
+              <button
+                onClick={testConnection}
+                className="secondary"
+                disabled={testing}
+              >
+                {testing ? <span className="spinner"></span> : "Probar conexión"}
+              </button>
+            </div>
             <button onClick={() => setShowModal(false)}>Cancelar</button>
             <button onClick={saveProfile}>
               {modalMode === "new" ? "Guardar" : "Actualizar"}
@@ -319,18 +373,25 @@ export default function App() {
           </div>
         </Modal>
 
-        <ul>
+        <div className="profile-list">
           {profiles.map(p => (
-            <li key={p.id}>
-              <button onClick={() => connect(p)}>{p.label}</button>
-              <button className="edit-btn" onClick={() => editProfile(p)}>✏️</button>
-            </li>
+            <div key={p.id} className="profile-card">
+              <div className="profile-info">
+                <div className="profile-title">{p.label || p.host}</div>
+                <div className="profile-subtitle">{p.host}</div>
+              </div>
+              <div className="profile-actions">
+                <button onClick={() => editProfile(p)} title="Editar" className="icon-btn"><i className="fa fa-pencil"></i></button>
+                <button onClick={() => connect(p)} title="Conectar" className="icon-btn"><i className="fa fa-bolt"></i></button>
+              </div>
+            </div>
           ))}
-        </ul>
+        </div>
+
       </aside>
 
       <main className="main">
-        <div className="tabs">
+        {tabs.length ? <div className="tabs">
           {tabs.map(t => (
             <div
               key={t.id}
@@ -345,16 +406,17 @@ export default function App() {
                   closeTab(t.id);
                 }}
               >
-                ×
+                <i className="fa fa-times"></i>
               </button>
             </div>
           ))}
-        </div>
+        </div> : ''}
 
 
         {active ? (
           <>
-            <div className="panes">
+            <Terminal sessionId={active.sessionId} />
+            {/* <div className="panes">
               <section className="pane local" onDragOver={e => e.preventDefault()} onDrop={onDropOnLocal}>
                 <header>
                   <span>Local</span>
@@ -395,9 +457,7 @@ export default function App() {
                   <span>{p.transferred}{p.total ? ` / ${p.total} bytes` : ' bytes'}</span>
                 </div>
               ))}
-            </div>
-            <input placeholder="test teclado" onChange={() => { }} style={{ marginTop: 8 }} />
-            <Terminal sessionId={active.sessionId} />
+            </div> */}
           </>
         ) : (
           <div className="empty">Conecta a un servidor desde la izquierda.</div>

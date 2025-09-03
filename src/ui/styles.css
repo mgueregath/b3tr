@@ -16,7 +16,7 @@ html, body, #root { margin:0; padding:0; height:100%; font-family: ui-sans-serif
   background:#f3f3f3; cursor:pointer;
 }
 .tab.active, .tabs .active { background: #e8f0fe; border-color:#a1b7ff; }
-.tab-close, .edit-btn {
+.edit-btn {
   background:none; border:none; cursor:pointer;
 }
 .tab-close {
@@ -25,6 +25,7 @@ html, body, #root { margin:0; padding:0; height:100%; font-family: ui-sans-serif
   font-size: 14px;
   line-height: 1;
   padding: 0 4px;
+  background:none; border:none; cursor:pointer;
 }
 .tab-close:hover { font-weight: bold; }
 
@@ -74,3 +75,89 @@ progress { width:320px; height:10px; }
   padding:6px 12px; border-radius:6px; cursor:pointer;
 }
 .modal-actions .danger:hover { background:#c0392b; }
+.modal-actions .secondary {
+  background: #f0f0f0;
+  color: #333;
+  border: 1px solid #ccc;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.modal-actions .secondary:hover {
+  background: #e0e0e0;
+}   
+
+.secondary[disabled] {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #ccc;
+  border-top: 2px solid #333;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+
+.terminal { height: 300; background: '#000'; border-top: '1px solid #ddd'; outline: 'none'; }
+
+
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+}
+
+.profile-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafafa;
+}
+
+.profile-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: #222;
+}
+
+.profile-subtitle {
+  font-size: 11px;
+  color: #666;
+}
+
+.profile-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.icon-btn {
+  all: unset;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.icon-btn:hover {
+  background: #eee;
+}

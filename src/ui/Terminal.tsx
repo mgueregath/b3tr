@@ -96,7 +96,7 @@ export default function Terminal({ sessionId }: Props) {
       tabIndex={0}                         // imprescindible para foco
       onClick={() => termRef.current?.focus()}
       onMouseDown={() => termRef.current?.focus()}
-      style={{ height: 300, background: '#000', borderTop: '1px solid #ddd', outline: 'none' }}
+      className='terminal'
     />
   );
 }
