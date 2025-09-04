@@ -8,6 +8,7 @@ import { ServerProfile, SftpEntry, Auth } from '../types';
 import Terminal from './Terminal';
 import './styles.css';
 import Modal from "./Modal";
+import RemotePane from './RemotePane';
 
 
 // 👇 v2: CARGA ASÍ el store (no "new Store(...)")
@@ -225,7 +226,7 @@ export default function App() {
       setRemote(entries);
     } catch (e) {
       console.error('list_dir error', e);
-      alert('No pude listar el directorio remoto. ¿SFTP habilitado en el servidor?');
+      //alert('No pude listar el directorio remoto. ¿SFTP habilitado en el servidor?');
     }
   }
 
@@ -414,39 +415,28 @@ export default function App() {
 
 
         {active ? (
-          <>
-            <Terminal sessionId={active.sessionId} />
-            {/* <div className="panes">
-              <section className="pane local" onDragOver={e => e.preventDefault()} onDrop={onDropOnLocal}>
-                <header>
-                  <span>Local</span>
-                  <button onClick={pickLocalDir}>Elegir carpeta</button>
-                  <span className="path">{localDir || '—'}</span>
-                </header>
-                <ul>
-                  {local.map(p => (
-                    <li key={p} draggable onDragStart={ev => onDragStartLocal(p, ev)}>{p}</li>
-                  ))}
-                </ul>
-              </section>
+          <div className="right-container">
+            <div className="terminal-container">
+              {tabs.map(t => (
+                <div
+                  key={t.id}
+                  style={{ display: t.id === activeTab ? "block" : "none", height: "100%" }}
+                >
+                  <Terminal sessionId={t.sessionId} />
+                </div>
+              ))}
+            </div>
 
-              <section className="pane remote" onDragOver={e => e.preventDefault()} onDrop={onDropOnRemote}>
-                <header>
-                  <span>Remoto</span>
-                  <span className="path">{active.cwd}</span>
-                  <div className="actions">
-                    <button onClick={refresh}>Refrescar</button>
-                    <button onClick={uploadFromOS}>Subir desde OS…</button>
-                  </div>
-                </header>
-                <ul>
-                  {remote.map(e => (
-                    <li key={e.path} draggable onDragStart={ev => onDragStartRemote(e.path, ev)}>
-                      {e.isDir ? '📁' : '📄'} {e.name}
-                    </li>
-                  ))}
-                </ul>
-              </section>
+            <div className="panes">
+              <RemotePane
+                currentRemoteDir={active.cwd}
+                sessions={tabs.map(t => ({ id: t.sessionId, label: t.label }))}
+                activeSessionId={active.sessionId}
+                setActiveSessionId={(id) => {
+                  const tab = tabs.find(t => t.sessionId === id);
+                  if (tab) setActiveTab(tab.id);
+                }}
+              />
             </div>
 
             <div className="progressbar">
@@ -457,8 +447,8 @@ export default function App() {
                   <span>{p.transferred}{p.total ? ` / ${p.total} bytes` : ' bytes'}</span>
                 </div>
               ))}
-            </div> */}
-          </>
+            </div>
+          </div>
         ) : (
           <div className="empty">Conecta a un servidor desde la izquierda.</div>
         )}

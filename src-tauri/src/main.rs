@@ -20,7 +20,10 @@ pub fn run() {
       ssh::connect, ssh::disconnect, ssh::list_dir,
       ssh::upload_file, ssh::upload_path, ssh::download_file,
       ssh::mkdir, ssh::rename, ssh::remove, ssh::set_working_dir,
-      ssh::start_terminal, ssh::write_terminal, ssh::resize_terminal, ssh::close_terminal
+      ssh::start_terminal, ssh::write_terminal, ssh::resize_terminal, ssh::close_terminal,
+      ssh::mkdir_remote, ssh::remove_remote, ssh::rename_remote,
+      ssh::upload_path_remote, ssh::download_file_remote,
+      ssh::compress_remote, ssh::decompress_remote
     ])
     .run(tauri::generate_context!())
     .expect("error running app");

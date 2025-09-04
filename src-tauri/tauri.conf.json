@@ -1,4 +1,3 @@
-
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Tauri SSH Manager",
@@ -10,17 +9,25 @@
     "beforeDevCommand": "pnpm run dev"
   },
   "app": {
-    "security": { "csp": null },
+    "security": {
+      "csp": null
+    },
     "windows": [
-      { "title": "SSH Manager", "label": "main", "width": 1200, "height": 800, "resizable": true }
+      {
+        "title": "SSH Manager",
+        "label": "main",
+        "width": 1200,
+        "height": 800,
+        "resizable": true
+      }
     ]
   },
   "bundle": {
     "icon": [
-    "icons/icon.png", 
-    "icons/icon.icns", 
-    "icons/icon.ico"
-  ]
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
   },
   "plugins": {}
 }

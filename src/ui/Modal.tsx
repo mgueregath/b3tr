@@ -17,7 +17,7 @@ export default function Modal({ isOpen, title, children, onClose }: ModalProps) 
         {title && <h2>{title}</h2>}
         <div className="modal-body">{children}</div>
         <div className="modal-actions">
-          <button onClick={onClose}>Cerrar</button>
+          {/* <button onClick={onClose}>Cerrar</button>  */}
         </div>
       </div>
     </div>,

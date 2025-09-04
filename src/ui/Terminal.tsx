@@ -3,6 +3,8 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
+import { FitAddon } from '@xterm/addon-fit';
+
 
 type Props = { sessionId: string };
 
@@ -13,7 +15,7 @@ export default function Terminal({ sessionId }: Props) {
 
   useEffect(() => {
     const term = new XTerm({
-      convertEol: true,
+      convertEol: false,
       fontFamily: 'ui-monospace, monospace',
       fontSize: 13,
       cursorBlink: true,
@@ -23,8 +25,12 @@ export default function Terminal({ sessionId }: Props) {
     });
     termRef.current = term;
 
+    const fitAddon = new FitAddon();
+term.loadAddon(fitAddon);
+
     // Monta y FOCO agresivo
     term.open(hostRef.current!);
+    fitAddon.fit(); 
     setTimeout(() => term.focus(), 0);
     hostRef.current!.focus();
 
@@ -48,6 +54,7 @@ export default function Terminal({ sessionId }: Props) {
           rows: term.rows,
         });
         termIdRef.current = termId;
+        
 
         unlistenData = await listen<string>(`term:data:${termId}`, (e) => {
           term.write(e.payload);
@@ -57,6 +64,7 @@ export default function Terminal({ sessionId }: Props) {
         });
 
         resizeObs = new ResizeObserver(() => {
+          fitAddon.fit();
           invoke('resize_terminal', { termId, cols: term.cols, rows: term.rows }).catch((err) => {
             console.error('[resize_terminal error]', err);
           });
